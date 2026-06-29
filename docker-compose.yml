@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:6.0
+    container_name: air-quality-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - air-quality-network
+    restart: unless-stopped
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: air-quality-server
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - MONGODB_URI=mongodb://mongodb:27017/air-quality-monitoring
+      - JWT_SECRET=production-secret-key-air-quality-2026
+      - JWT_EXPIRES_IN=7d
+    depends_on:
+      - mongodb
+    networks:
+      - air-quality-network
+    restart: unless-stopped
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: air-quality-client
+    ports:
+      - "8080:80"
+    depends_on:
+      - server
+    networks:
+      - air-quality-network
+    restart: unless-stopped
+
+volumes:
+  mongodb_data:
+
+networks:
+  air-quality-network:
+    driver: bridge

@@ -1,0 +1,309 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Air Quality Monitoring Platform API",
+    "description": "API contract for telemetry ingestion, device settings, alert logs, and analytics aggregations.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000/api/v1",
+      "description": "Local Development Server"
+    }
+  ],
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "summary": "Register a new user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "password"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "minLength": 6 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "User registered and token returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "success" },
+                    "token": { "type": "string" },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "user": {
+                          "type": "object",
+                          "properties": {
+                            "id": { "type": "string" },
+                            "name": { "type": "string" },
+                            "email": { "type": "string" },
+                            "role": { "type": "string" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "Log in an existing user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login success and token returned"
+          }
+        }
+      }
+    },
+    "/devices": {
+      "post": {
+        "summary": "Create a new device node",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["deviceId", "name", "location"],
+                "properties": {
+                  "deviceId": { "type": "string", "example": "SN-ENV-301X" },
+                  "name": { "type": "string", "example": "Conference Room" },
+                  "location": {
+                    "type": "object",
+                    "properties": {
+                      "coordinates": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+                      "roomOrArea": { "type": "string" }
+                    }
+                  },
+                  "alertThresholds": {
+                    "type": "object",
+                    "properties": {
+                      "aqi": { "type": "number", "default": 100 },
+                      "pm25": { "type": "number", "default": 35.4 },
+                      "pm10": { "type": "number", "default": 150 },
+                      "co2": { "type": "number", "default": 1000 }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Device created along with secret key token"
+          }
+        }
+      },
+      "get": {
+        "summary": "List devices owned by authenticated user",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "List of devices returned"
+          }
+        }
+      }
+    },
+    "/ingest": {
+      "post": {
+        "summary": "Ingest telemetry payload from a device",
+        "headers": {
+          "X-Device-Token": {
+            "schema": { "type": "string" },
+            "required": true,
+            "description": "Device secret key for ingestion"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["deviceId", "metrics"],
+                "properties": {
+                  "deviceId": { "type": "string" },
+                  "timestamp": { "type": "string", "format": "date-time" },
+                  "metrics": {
+                    "type": "object",
+                    "required": ["pm25", "pm10", "co2", "temperature", "humidity"],
+                    "properties": {
+                      "pm25": { "type": "number" },
+                      "pm10": { "type": "number" },
+                      "co2": { "type": "number" },
+                      "temperature": { "type": "number" },
+                      "humidity": { "type": "number" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Telemetry ingested, reading created, alerts evaluated"
+          }
+        }
+      }
+    },
+    "/metrics/{deviceId}": {
+      "get": {
+        "summary": "Fetch chronological readings for a device",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["24h", "7d", "30d"], "default": "24h" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of historical readings"
+          }
+        }
+      }
+    },
+    "/alerts": {
+      "get": {
+        "summary": "Query alert logs for user's devices",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "resolved",
+            "in": "query",
+            "schema": { "type": "boolean" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of alert items"
+          }
+        }
+      }
+    },
+    "/alerts/{alertId}/resolve": {
+      "patch": {
+        "summary": "Resolve an active alert",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "alertId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert resolved successfully"
+          }
+        }
+      }
+    },
+    "/analytics/{deviceId}/summary": {
+      "get": {
+        "summary": "Get overall summary metrics (averages, peaks)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["24h", "7d", "30d"], "default": "24h" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Analytical summaries for each pollutant"
+          }
+        }
+      }
+    },
+    "/analytics/{deviceId}/trends": {
+      "get": {
+        "summary": "Get downsampled time-series averages for graphing",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["24h", "7d", "30d"], "default": "24h" }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["15m", "1h", "1d"], "default": "1h" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bucketed average points list"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}
